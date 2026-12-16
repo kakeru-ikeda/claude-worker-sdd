@@ -9,7 +9,8 @@ import {
   saveUserConfig,
   type SddConfig,
 } from "./config.js";
-import { captureCommand } from "./shell.js";
+import { captureCommand, resolveExecutable } from "./shell.js";
+import { ENGINE_NAMES, engineExecutable, parseEnabledEngines } from "./engines.js";
 import { assetPath, claudeUserDir, modelsCachePath, userConfigPath } from "./paths.js";
 import { findTaskBriefScript } from "./plan.js";
 import type { AgentName, EngineName } from "./types.js";
@@ -45,19 +46,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function asEngine(value: unknown): value is EngineName {
-  return value === "codex" || value === "opencode" || value === "gemini";
-}
-
-function configuredEngines(value: unknown): EngineName[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return [...new Set(value.filter(asEngine))];
-}
-
 function enabledEngines(project: SddConfig, user: SddConfig): EngineName[] {
-  return configuredEngines(project.adapters?.enabled) ??
-    configuredEngines(user.adapters?.enabled) ??
-    ["codex", "opencode"];
+  return parseEnabledEngines(project.adapters?.enabled) ??
+    parseEnabledEngines(user.adapters?.enabled) ??
+    [...ENGINE_NAMES];
 }
 
 function statusLine(status: "ok" | "fail" | "warn", category: string, message: string): void {
@@ -152,40 +144,40 @@ async function inspectEnvironment(workspace: string, lang: Lang): Promise<number
 async function inspectEngines(
   workspace: string,
   engines: EngineName[],
+  required: EngineName[],
   lang: Lang,
-): Promise<number> {
-  let failures = 0;
+): Promise<{ failures: number; available: EngineName[] }> {
   const category = t(lang, "doctor_category_engine");
-  const codex = await captureCommand("codex", ["--version"], { cwd: workspace });
-  if (codex.code === 0) {
-    statusLine("ok", category, t(lang, "doctor_codex_ok", {
-      version: firstLine(codex.stdout) || t(lang, "doctor_available"),
-    }));
-  } else {
-    statusLine("fail", category, t(lang, "doctor_codex_fail", { code: codex.code }));
-    failures += 1;
+  const available: EngineName[] = [];
+  for (const engine of ENGINE_NAMES) {
+    if (!engines.includes(engine)) {
+      statusLine("warn", category, t(lang, "doctor_engine_disabled", { engine }));
+      continue;
+    }
+    const result = await captureCommand(resolveExecutable(engineExecutable(engine)), ["--version"], {
+      cwd: workspace,
+    });
+    if (result.code === 0) {
+      available.push(engine);
+      statusLine("ok", category, t(lang, "doctor_engine_ok", {
+        engine,
+        version: firstLine(result.stdout) || t(lang, "doctor_available"),
+      }));
+    } else {
+      statusLine(required.includes(engine) ? "fail" : "warn", category, t(lang, "doctor_engine_fail", {
+        engine,
+        code: result.code,
+      }));
+    }
   }
-
-  if (engines.includes("opencode")) {
-    const opencode = await captureCommand("opencode", ["--version"], { cwd: workspace });
-    statusLine(
-      opencode.code === 0 ? "ok" : "warn",
-      category,
-      opencode.code === 0
-        ? t(lang, "doctor_opencode_ok", {
-          version: firstLine(opencode.stdout) || t(lang, "doctor_available"),
-        })
-        : t(lang, "doctor_opencode_fail", { code: opencode.code }),
-    );
-  } else {
-    statusLine("warn", category, t(lang, "doctor_opencode_disabled"));
-  }
-
-  statusLine("warn", category, t(lang, "doctor_gemini_stub"));
-  return failures;
+  // Only engines an agent actually resolves to are required; an unused
+  // enabled engine (e.g. codex after cancelling GPT) must not block Ready.
+  const failures = required.filter((engine) => !available.includes(engine)).length +
+    (available.length === 0 ? 1 : 0);
+  return { failures, available };
 }
 
-async function inspectConfig(workspace: string, lang: Lang): Promise<void> {
+async function inspectConfig(workspace: string, lang: Lang): Promise<EngineName[]> {
   const configPath = userConfigPath();
   const projectPath = join(workspace, ".sdd", "config.yaml");
   const category = t(lang, "doctor_category_config");
@@ -206,7 +198,7 @@ async function inspectConfig(workspace: string, lang: Lang): Promise<void> {
     }),
   );
 
-  await Promise.all(AGENTS.map(async (agent) => {
+  const used = await Promise.all(AGENTS.map(async (agent) => {
     const effective = await resolveEffective({ workspace, agent });
     statusLine(
       "ok",
@@ -217,7 +209,9 @@ async function inspectConfig(workspace: string, lang: Lang): Promise<void> {
         model: effective.model ?? t(lang, "doctor_engine_default"),
       }),
     );
+    return effective.engine;
   }));
+  return [...new Set(used)];
 }
 
 async function inspectModelCatalogs(engines: EngineName[], lang: Lang): Promise<void> {
@@ -329,8 +323,9 @@ export async function runDoctor(workspace: string, lang: Lang = "en"): Promise<n
   ]);
   const engines = enabledEngines(project, user);
   let failures = await inspectEnvironment(workspace, lang);
-  failures += await inspectEngines(workspace, engines, lang);
-  await inspectConfig(workspace, lang);
+  const required = await inspectConfig(workspace, lang);
+  const inspected = await inspectEngines(workspace, engines, required, lang);
+  failures += inspected.failures;
   await inspectModelCatalogs(engines, lang);
   await inspectClaudeAssets(lang);
 
@@ -349,7 +344,9 @@ export async function runDoctor(workspace: string, lang: Lang = "en"): Promise<n
     return 1;
   }
 
-  const ready = { engine: "codex", checked_at: new Date().toISOString() };
+  const readyEngine = required.find((engine) => inspected.available.includes(engine)) ??
+    inspected.available[0] ?? "codex";
+  const ready = { engine: readyEngine, checked_at: new Date().toISOString() };
   await saveUserConfig({ ...user, ready });
   statusLine(
     "ok",

@@ -1,4 +1,4 @@
-export type EngineName = "codex" | "opencode" | "gemini";
+export type EngineName = "codex" | "opencode" | "antigravity";
 
 export type AgentName =
   | "executor"
@@ -78,5 +78,7 @@ export type AdapterRunInput = {
 export type AdapterRunResult = {
   exitCode: number;
   command: string;
+  /** Engine-specific facts worth recording in status.yaml (usage, ids). */
+  metadata?: Record<string, unknown>;
 };
 

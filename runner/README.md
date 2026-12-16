@@ -1,6 +1,6 @@
 # sdd-worker
 
-`sdd-worker` dispatches task-scoped work to Codex, OpenCode, and future engines
+`sdd-worker` dispatches task-scoped work to Codex, OpenCode, and Antigravity (`agy`)
 using a Superpowers-centered SDD (Spec-Driven Development) workflow.
 
 ## Install

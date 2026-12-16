@@ -8,11 +8,11 @@ test("saveAgentSelection stores the effort selected during setup", () => {
     agents: { executor: { engine: "codex", model: "old-model", effort: "low" } },
   };
 
-  saveAgentSelection(config, "executor", "gpt-5.6-luna", "xhigh");
+  saveAgentSelection(config, "executor", "antigravity", "gemini-4-hydrogen-xhigh", "xhigh");
 
   assert.deepEqual(config.agents?.executor, {
-    engine: "codex",
-    model: "gpt-5.6-luna",
+    engine: "antigravity",
+    model: "gemini-4-hydrogen-xhigh",
     effort: "xhigh",
   });
 });

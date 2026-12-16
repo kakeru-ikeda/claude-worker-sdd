@@ -2,8 +2,10 @@ id: thinker
 permission: read_only
 purpose: design critique
 default_model:
+  antigravity: gemini-4-hydrogen-high
   codex: gpt-5.6-sol
 default_effort:
+  antigravity: high
   codex: medium
 role_contract:
   - You are a read-only reasoning analyst.

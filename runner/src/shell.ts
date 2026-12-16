@@ -66,7 +66,7 @@ export function resolveExecutable(
 export function runCommand(
   command: string,
   args: string[],
-  opts: { cwd: string; stdoutPath?: string; stderrToStdout?: boolean },
+  opts: { cwd: string; stdoutPath?: string; stderrToStdout?: boolean; stderrPath?: string },
 ): Promise<number> {
   return new Promise((resolve) => {
     // cross-spawn: PATH/PATHEXT 解決と .cmd/.bat の cmd.exe ラップを担う。
@@ -77,6 +77,7 @@ export function runCommand(
     });
 
     const out = opts.stdoutPath ? createWriteStream(opts.stdoutPath, { flags: "a" }) : null;
+    const err = opts.stderrPath ? createWriteStream(opts.stderrPath, { flags: "a" }) : null;
     child.stdout?.on("data", (chunk) => {
       process.stdout.write(chunk);
       out?.write(chunk);
@@ -84,13 +85,16 @@ export function runCommand(
     child.stderr?.on("data", (chunk) => {
       process.stderr.write(chunk);
       if (opts.stderrToStdout) out?.write(chunk);
+      err?.write(chunk);
     });
     child.on("close", (code) => {
       out?.end();
+      err?.end();
       resolve(code ?? 1);
     });
     child.on("error", () => {
       out?.end();
+      err?.end();
       resolve(127);
     });
   });

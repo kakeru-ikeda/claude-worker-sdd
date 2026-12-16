@@ -1,6 +1,6 @@
 ---
 name: worker-sdd
-description: Execute an approved Superpowers plan through external worker engines (Codex by default, OpenCode supported). Use whenever a plan document exists and implementation should start — this REPLACES superpowers:executing-plans and the git-worktree subagent flow for implementation.
+description: Execute an approved Superpowers plan through external worker engines (Codex by default; OpenCode and Antigravity supported). Use whenever a plan document exists and implementation should start — this REPLACES superpowers:executing-plans and the git-worktree subagent flow for implementation.
 ---
 
 # Worker SDD
