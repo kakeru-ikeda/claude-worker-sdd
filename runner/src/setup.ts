@@ -38,12 +38,12 @@ const DEFAULTS: Record<EngineName, Record<AgentName, { model: string; effort: st
     thinker: { model: "gpt-5.6-sol", effort: "medium" },
   },
   antigravity: {
-    executor: { model: "gemini-4-hydrogen-xhigh", effort: "xhigh" },
-    explorer: { model: "gemini-4-hydrogen-xhigh", effort: "xhigh" },
-    operator: { model: "gemini-4-hydrogen-xhigh", effort: "xhigh" },
-    "test-writer": { model: "gemini-4-hydrogen-xhigh", effort: "xhigh" },
-    reviewer: { model: "gemini-4-hydrogen-high", effort: "high" },
-    thinker: { model: "gemini-4-hydrogen-high", effort: "high" },
+    executor: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    explorer: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    operator: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    "test-writer": { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    reviewer: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    thinker: { model: "gemini-4-hydrogen-medium", effort: "medium" },
   },
   opencode: {
     executor: { model: "opencode/big-pickle", effort: null },
@@ -57,7 +57,7 @@ const DEFAULTS: Record<EngineName, Record<AgentName, { model: string; effort: st
 
 const PRIORITIZED_MODELS: Record<EngineName, string[]> = {
   codex: ["gpt-5.6-luna", "gpt-5.6-sol"],
-  antigravity: ["gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-high", "gemini-4-neon-medium"],
+  antigravity: ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-neon-medium"],
   opencode: [],
 };
 

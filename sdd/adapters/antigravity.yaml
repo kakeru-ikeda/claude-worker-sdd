@@ -15,9 +15,9 @@ defaults:
 command:
   run: agy -p
 models:
-  - gemini-4-hydrogen-xhigh
-  - gemini-4-hydrogen-high
   - gemini-4-hydrogen-medium
+  - gemini-4-hydrogen-high
+  - gemini-4-hydrogen-xhigh
   - gemini-4-hydrogen-low
   - gemini-4-neon-xhigh
   - gemini-4-neon-high
@@ -33,3 +33,4 @@ notes:
   - Headless print mode with stream-json; usage and denied_actions are recorded per attempt.
   - Model availability depends on the signed-in Google account plan; `agy models` is authoritative.
   - A per-task network opt-in runs without the terminal sandbox, which otherwise blocks network access.
+  - Default effort is medium (the vendor default); xhigh is for maximum-depth tasks and burns quota fast on small ones.

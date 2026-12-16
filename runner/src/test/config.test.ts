@@ -28,8 +28,8 @@ afterEach(async () => {
 test("loads shipped agent and adapter YAML metadata", async () => {
   const executor = await loadShippedAgentDefaults("executor");
   assert.deepEqual(executor, {
-    default_model: { antigravity: "gemini-4-hydrogen-xhigh", codex: "gpt-5.6-luna" },
-    default_effort: { antigravity: "xhigh", codex: "xhigh" },
+    default_model: { antigravity: "gemini-4-hydrogen-medium", codex: "gpt-5.6-luna" },
+    default_effort: { antigravity: "medium", codex: "xhigh" },
   });
 
   const codex = await loadShippedAdapterMeta("codex");
@@ -148,8 +148,8 @@ test("antigravity-only enabled adapters resolve without codex", async () => {
   const result = await resolveEffective({ workspace, agent: "executor", userConfigPath: userPath });
   assert.deepEqual(result, {
     engine: "antigravity",
-    model: "gemini-4-hydrogen-xhigh",
-    effort: "xhigh",
+    model: "gemini-4-hydrogen-medium",
+    effort: "medium",
     source: { engine: "enabled", model: "shipped", effort: "shipped" },
   });
 });
@@ -169,6 +169,6 @@ test("a model stored for another engine does not leak across engines", async () 
     cli: { engine: "antigravity" },
   });
   assert.equal(result.engine, "antigravity");
-  assert.equal(result.model, "gemini-4-hydrogen-xhigh");
+  assert.equal(result.model, "gemini-4-hydrogen-medium");
   assert.equal(result.source.model, "shipped");
 });

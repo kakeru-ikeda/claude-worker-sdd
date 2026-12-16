@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { captureCommand, runCommand } from "../shell.js";
 import type { AdapterRunInput } from "../types.js";
 import type { EngineAdapter } from "./base.js";
+import { buildDispatchPrompt, filePrompt, summarizeCommand } from "./prompt.js";
 
 const EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/;
 
@@ -23,14 +24,14 @@ export function resolveAntigravityModel(
   return { model: model.replace(EFFORT_SUFFIX, `-${effort}`), effort: null };
 }
 
-export function buildAntigravityArgs(input: AdapterRunInput): string[] {
+export function buildAntigravityArgs(input: AdapterRunInput, prompt?: string): string[] {
   const { model, effort } = resolveAntigravityModel(
     input.task.engine.model,
     input.task.engine.effort,
   );
   const args = [
     "-p",
-    `Read ${input.dispatchPath} and execute it completely. Write the required YAML output file before finishing.`,
+    prompt ?? filePrompt(input.dispatchPath),
     "--output-format",
     "stream-json",
     "--mode",
@@ -94,7 +95,7 @@ export function parseAntigravityModels(text: string): string[] {
 export const antigravityAdapter: EngineAdapter = {
   name: "antigravity",
   async run(input) {
-    const args = buildAntigravityArgs(input);
+    const args = buildAntigravityArgs(input, await buildDispatchPrompt(input));
     const stderrPath = join(dirname(input.stdoutPath), "stderr.log");
     const exitCode = await runCommand("agy", args, {
       cwd: input.workspace,
@@ -142,7 +143,7 @@ export const antigravityAdapter: EngineAdapter = {
 
     return {
       exitCode: finalExitCode,
-      command: ["agy", ...args].join(" "),
+      command: summarizeCommand("agy", args),
       metadata,
     };
   },

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "../shell.js";
 import type { EngineAdapter } from "./base.js";
+import { buildDispatchPrompt, summarizeCommand } from "./prompt.js";
 
 function modelIds(value: unknown): string[] {
   if (typeof value === "string") return [value];
@@ -85,9 +86,7 @@ export const codexAdapter: EngineAdapter = {
       args.push("-c", "sandbox_workspace_write.network_access=true");
     }
 
-    args.push(
-      `Read ${input.dispatchPath} and execute it completely. Write the required YAML output file before finishing.`,
-    );
+    args.push(await buildDispatchPrompt(input));
 
     const exitCode = await runCommand("codex", args, {
       cwd: input.workspace,
@@ -95,7 +94,7 @@ export const codexAdapter: EngineAdapter = {
       stderrToStdout: true,
     });
 
-    return { exitCode, command: ["codex", ...args].join(" ") };
+    return { exitCode, command: summarizeCommand("codex", args) };
   },
   async listModels() {
     const cliModels = await modelsFromCache();

@@ -42,7 +42,7 @@ with an instruction to use `config set` and `doctor` instead:
 
 ```bash
 sdd-worker config set agents.executor.engine antigravity
-sdd-worker config set agents.executor.model gemini-4-hydrogen-xhigh
+sdd-worker config set agents.executor.model gemini-4-hydrogen-medium
 sdd-worker config set agents.executor.effort xhigh
 sdd-worker doctor
 ```

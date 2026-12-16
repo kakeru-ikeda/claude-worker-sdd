@@ -1,19 +1,19 @@
 import { captureCommand, runCommand } from "../shell.js";
 import type { EngineAdapter } from "./base.js";
+import { buildDispatchPrompt, filePrompt, summarizeCommand } from "./prompt.js";
 
 export const opencodeAdapter: EngineAdapter = {
   name: "opencode",
   async run(input) {
     const agent = input.task.engine.agent ?? input.task.agent;
-    const args = [
-      "run",
-      `Read ${input.dispatchPath} and execute it completely. Write the required YAML output file before finishing.`,
-      "--agent",
-      agent,
-      "--file",
-      input.dispatchPath,
-      "--dangerously-skip-permissions",
-    ];
+    const prompt = await buildDispatchPrompt(input);
+    const args = ["run", prompt, "--agent", agent];
+    // The dispatch is inlined in the prompt; attach the file only when the
+    // prompt fell back to pointing at it.
+    if (prompt === filePrompt(input.dispatchPath)) {
+      args.push("--file", input.dispatchPath);
+    }
+    args.push("--dangerously-skip-permissions");
 
     const exitCode = await runCommand("opencode", args, {
       cwd: input.workspace,
@@ -21,7 +21,7 @@ export const opencodeAdapter: EngineAdapter = {
       stderrToStdout: true,
     });
 
-    return { exitCode, command: ["opencode", ...args].join(" ") };
+    return { exitCode, command: summarizeCommand("opencode", args) };
   },
   async listModels() {
     const result = await captureCommand("opencode", ["models"], { cwd: process.cwd() });
