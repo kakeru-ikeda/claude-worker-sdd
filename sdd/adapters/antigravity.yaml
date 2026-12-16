@@ -1,0 +1,36 @@
+name: antigravity
+status: supported
+default_runner: print
+capabilities:
+  model_override: true
+  read_only_sandbox: false
+  workspace_write: true
+  json_output: true
+  file_attachments: false
+  resume: true
+defaults:
+  sandbox: terminal
+  permission_flag: --dangerously-skip-permissions
+  mode: accept-edits
+command:
+  run: agy -p
+models:
+  - gemini-4-hydrogen-medium
+  - gemini-4-hydrogen-high
+  - gemini-4-hydrogen-xhigh
+  - gemini-4-hydrogen-low
+  - gemini-4-neon-xhigh
+  - gemini-4-neon-high
+  - gemini-4-neon-medium
+  - gemini-4-neon-low
+  - gemini-4-carbon-high
+  - gemini-4-carbon-medium
+  - gemini-4-carbon-low
+  - gemini-pro-orchestrator-neon
+  - gemini-pro-orchestrator
+models_updated: "2026-12-16"
+notes:
+  - Headless print mode with stream-json; usage and denied_actions are recorded per attempt.
+  - Model availability depends on the signed-in Google account plan; `agy models` is authoritative.
+  - A per-task network opt-in runs without the terminal sandbox, which otherwise blocks network access.
+  - Default effort is medium (the vendor default); xhigh is for maximum-depth tasks and burns quota fast on small ones.

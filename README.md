@@ -17,7 +17,7 @@ sdd-worker next docs/plans/example.md --verify 'npm test'
 ```
 
 `setup` configures the adapters and models, optionally installs the Claude Code
-skills/hooks/planner assets, checks the Codex CLI, and writes the user `Ready`
+skills/hooks/planner assets, checks the configured engine CLIs, and writes the user `Ready`
 marker. `doctor` is safe to run again after changing an engine installation. The
 dispatch commands (`run`, `next`, `one-shot`, `retry`, and `review`) stop with a
 Ready-gate error until setup or a successful doctor run has completed.
@@ -41,7 +41,8 @@ The setup wizard is interactive. In CI or another non-TTY environment it exits
 with an instruction to use `config set` and `doctor` instead:
 
 ```bash
-sdd-worker config set agents.executor.model gpt-5.6-luna
+sdd-worker config set agents.executor.engine antigravity
+sdd-worker config set agents.executor.model gemini-4-hydrogen-medium
 sdd-worker config set agents.executor.effort xhigh
 sdd-worker doctor
 ```
@@ -55,7 +56,7 @@ Claude Code
   -> /superpowers:writing-plans
   -> docs/design/*.md + docs/plans/*.md
   -> sdd-worker
-  -> engine adapter: codex | opencode | gemini future
+  -> engine adapter: codex | opencode | antigravity (agy)
   -> task report YAML
   -> Claude review / next task
 ```
@@ -69,7 +70,6 @@ Worker engines execute scoped tasks only. Claude Code performs the standard task
 - Make worker engines orchestrate the project.
 - Use SQLite/agmsg for the MVP.
 - Require any communication-compression skill.
-- Require Gemini CLI today.
 
 ## Artifact layout
 
@@ -132,7 +132,13 @@ engine:
   model: null
 ```
 
-Gemini is included as a future adapter stub.
+Antigravity (the `agy` CLI) can be selected the same way. It runs headlessly
+(`agy -p --output-format stream-json`) inside its terminal sandbox, and the
+attempt's `status.yaml` records the conversation id, token usage, and any
+soft-denied actions. Sign in once with an interactive `agy` session before
+dispatching; model availability follows your Google account plan, and
+`sdd-worker models --engine antigravity` lists what the account can run. The
+legacy engine name `gemini` is accepted as an alias for `antigravity`.
 
 ## Runner and commands
 
@@ -191,17 +197,20 @@ it may not exactly match the models available to a user's Codex account.
 
 `setup` and `doctor` are the entry points for readiness. `setup` requires an
 interactive TTY and saves `ready: { engine, checked_at }` in the user config only
-after the Codex executable check succeeds. `doctor` reports categorized checks for
-Node.js, git, engine CLIs, configuration, model-cache freshness, Claude Code assets,
-and the Ready marker; when required checks pass it refreshes `ready.checked_at`.
-Gemini remains a displayed future stub and cannot be selected by setup.
+after the executable checks for the engines your agents use succeed. `doctor`
+reports categorized checks for Node.js, git, engine CLIs, configuration,
+model-cache freshness, Claude Code assets, and the Ready marker; when required
+checks pass it refreshes `ready.checked_at`. Only engines an agent actually
+resolves to are required, so an antigravity-only setup stays Ready without
+Codex installed.
 
 The runner enforces the operational contract so the orchestrator does not have to:
 per-plan state isolation, task-count validation against the plan, a single-run lock,
 completion gating (`complete` = engine exit 0 + report DONE-equivalent + `--verify`
 command pass; report statuses are normalized and survive broken YAML), automatic
 `diff.patch` / `base_commit` capture, per-dispatch `--net` opt-in (outbound network
-only; FS/`.git` protection always on), and just-in-time next-action hints after every
+only; for antigravity `--net` drops the terminal sandbox, which otherwise
+blocks network access), and just-in-time next-action hints after every
 run. Orchestration rules live in `docs/ORCHESTRATION.md` (`sdd-worker guide`).
 
 The runner defaults to direct checkout writes. Use `worktree.enabled: true` in a task/default config when parallel write execution is needed.

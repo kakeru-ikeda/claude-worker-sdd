@@ -41,6 +41,7 @@ import { runSetup } from "./setup.js";
 import { readyGateError, runDoctor, shouldGateCommand } from "./doctor.js";
 import type { AgentName, EngineName, Progress, TaskSpec } from "./types.js";
 import { resolveLang } from "./i18n.js";
+import { parseEnabledEngines, parseEngine } from "./engines.js";
 
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
   run: ["task", "engine", "model", "agent", "verify", "net", "force", "dry-run"],
@@ -83,7 +84,7 @@ function parseArgs(argv: string[]): { command: string; rest: string[]; flags: Re
 }
 
 function asEngine(value: unknown): EngineName | undefined {
-  return value === "codex" || value === "opencode" || value === "gemini" ? value : undefined;
+  return parseEngine(value);
 }
 
 function asAgent(value: unknown): AgentName | undefined {
@@ -276,16 +277,14 @@ async function runConfigCommand(
 }
 
 function configuredEngines(value: unknown): EngineName[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const engines = value.filter((item): item is EngineName => asEngine(item) !== undefined);
-  return engines.length > 0 ? [...new Set(engines)] : [];
+  return parseEnabledEngines(value);
 }
 
 async function enabledModelEngines(workspace: string): Promise<EngineName[]> {
   const [project, user] = await Promise.all([loadProjectConfig(workspace), loadUserConfig()]);
   return configuredEngines(project.adapters?.enabled) ??
     configuredEngines(user.adapters?.enabled) ??
-    ["codex", "opencode"];
+    ["codex", "opencode", "antigravity"];
 }
 
 async function runModelsCommand(
@@ -689,7 +688,7 @@ async function run(argv: string[]): Promise<number> {
 
       console.log(formatDispatchLine(id, resolved, task.agent));
       const adapter = getAdapter(task.engine.name);
-      let result: { exitCode: number; command: string };
+      let result: { exitCode: number; command: string; metadata?: Record<string, unknown> };
       try {
         result = await adapter.run({
           workspace,
@@ -794,6 +793,7 @@ async function run(argv: string[]): Promise<number> {
         verify_exit: verifyExit,
         failure_reason: failureReason,
         untracked_files: untracked,
+        ...(result.metadata ? { engine_metadata: result.metadata } : {}),
       };
       await writeYaml(join(attemptDir, "status.yaml"), status);
       await writeYaml(join(taskDir, "status.yaml"), status);
@@ -806,6 +806,7 @@ async function run(argv: string[]): Promise<number> {
         exit_code: result.exitCode,
         report_status: reportNorm,
         verify_exit: verifyExit,
+        ...(result.metadata ? { engine_metadata: result.metadata } : {}),
         finished_at: new Date().toISOString(),
       });
       progress.tasks[id].status = succeeded ? "complete" : "failed";
@@ -826,7 +827,7 @@ async function run(argv: string[]): Promise<number> {
         if (!engineOk) {
           if (result.exitCode === 127) {
             console.error(
-              `hint: run 'sdd-worker doctor'. Install the ${task.engine.name} CLI or switch engine ` +
+              `hint: run 'sdd-worker doctor'. Install the ${task.engine.name} CLI (agy for antigravity) or switch engine ` +
                 `(retry with --engine <other>). Do not preflight engines yourself before dispatches.`,
             );
           } else {
@@ -943,6 +944,7 @@ async function run(argv: string[]): Promise<number> {
       engine: reviewTask.engine.name,
       model: reviewTask.engine.model ?? null,
       exit_code: result.exitCode,
+      ...(result.metadata ? { engine_metadata: result.metadata } : {}),
       reviewed_at: new Date().toISOString(),
     });
     item.reviewed = result.exitCode === 0 && existsSync(join(taskDir, "review.yaml"));

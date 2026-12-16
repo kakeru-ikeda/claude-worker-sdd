@@ -2,8 +2,10 @@ id: executor
 permission: workspace_write
 purpose: implementation
 default_model:
+  antigravity: gemini-4-hydrogen-medium
   codex: gpt-5.6-luna
 default_effort:
+  antigravity: medium
   codex: xhigh
 role_contract:
   - You are a subagent, not an orchestrator.

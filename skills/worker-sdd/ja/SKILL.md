@@ -1,6 +1,6 @@
 ---
 name: worker-sdd
-description: 承認済みの Superpowers プランを外部ワーカーエンジン (デフォルトは Codex、OpenCode も対応) で実行します。プラン文書が存在し、実装を開始する場合は必ず使用してください。これは実装用の superpowers:executing-plans および git-worktree サブエージェントフローを置き換えます。
+description: 承認済みの Superpowers プランを外部ワーカーエンジン (デフォルトは Codex。OpenCode と Antigravity にも対応) で実行します。プラン文書が存在し、実装を開始する場合は必ず使用してください。これは実装用の superpowers:executing-plans および git-worktree サブエージェントフローを置き換えます。
 ---
 
 # Worker SDD

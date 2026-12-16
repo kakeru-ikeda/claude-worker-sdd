@@ -1,6 +1,6 @@
 # AGENTS.md - Setup Guide for Claude Code
 
-This repository installs a Superpowers-centered SDD (Spec-Driven Development) workflow that can dispatch task-scoped work to Codex, OpenCode, and future engines.
+This repository installs a Superpowers-centered SDD (Spec-Driven Development) workflow that can dispatch task-scoped work to Codex, OpenCode, and Antigravity (`agy`).
 
 ## What This Repo Provides
 
@@ -29,7 +29,8 @@ sdd-worker doctor
 
 `setup` configures the adapters and per-agent models, optionally installs the
 skills, Node-based hooks, planner agent, and managed `CLAUDE.md` section, then
-checks the Codex CLI. A successful setup writes the user `Ready` marker. The
+checks the engine CLIs your agents use. A successful setup writes the user
+`Ready` marker. The
 dispatch commands (`run`, `next`, `one-shot`, `retry`, and `review`) are gated until
 that marker exists; `doctor` can refresh it after required checks pass.
 
@@ -56,7 +57,8 @@ them. Effective values resolve in this order:
 
 Use `sdd-worker models [--engine codex] [--refresh]` to inspect the dynamic model
 catalog. `sdd-worker doctor` also reports the cache source/freshness and Claude Code
-asset state. Gemini is a future stub and is shown as unavailable by setup/doctor.
+asset state. Antigravity runs through the `agy` CLI (sign in interactively
+once first); the legacy engine name `gemini` is an alias for `antigravity`.
 
 After setup, reload Claude Code skills in an already-running session:
 
@@ -148,4 +150,4 @@ sdd-worker setup
 
 ## Engine Notes
 
-Codex is the default engine for new tasks unless the task or CLI override selects another engine. OpenCode is supported through an adapter to preserve the current operating model. Gemini CLI is included as a future adapter stub.
+Codex is the default engine for new tasks unless the task, config, or CLI override selects another engine; with only one adapter enabled, that adapter is the fallback. OpenCode and Antigravity (`agy -p`, terminal sandbox, stream-json usage recorded per attempt) are supported through adapters.

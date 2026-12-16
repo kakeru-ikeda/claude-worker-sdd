@@ -7,6 +7,10 @@ import { ensureDir, readYaml, writeText, writeYaml } from "./fsutil.js";
 import { assetPath } from "./paths.js";
 import { defaultTitle, taskDirName, taskId, writeBrief } from "./plan.js";
 
+function runnerName(engine: EngineName): string {
+  return engine === "opencode" ? "run" : engine === "antigravity" ? "print" : "exec";
+}
+
 export function schemaPath(name: string): string {
   return assetPath("sdd", "schemas", name);
 }
@@ -204,7 +208,7 @@ export async function prepareTask(input: {
     agent: input.agent ?? "executor",
     engine: {
       name: input.resolved.engine,
-      runner: input.resolved.engine === "opencode" ? "run" : "exec",
+      runner: runnerName(input.resolved.engine),
       model: input.resolved.model,
       effort: input.resolved.effort,
       agent: input.resolved.engine === "opencode" ? input.agent ?? "executor" : null,
@@ -220,8 +224,8 @@ export async function prepareTask(input: {
       input.net
         ? "Outbound network access is ENABLED for this task only — install exactly the dependencies the task names, nothing else"
         : "The sandbox has no network access: if a new dependency is required, do NOT fake, vendor, or shim it — write report.yaml with status BLOCKED naming the package and stop",
-      "Do not start dev servers or bind ports (the sandbox forbids it): browser/visual verification is the orchestrator's job via the plan's verify command outside the sandbox",
-      "Never run git add/commit/push — .git is read-only for workers and the orchestrator commits; even if the plan text says to commit, skip that step silently and list the files in the report instead",
+      "Do not start dev servers or bind ports: browser/visual verification is the orchestrator's job via the plan's verify command outside the sandbox",
+      "Never run git add/commit/push — the orchestrator commits; even if the plan text says to commit, skip that step silently and list the files in the report instead",
     ],
   };
 
@@ -276,7 +280,7 @@ export async function prepareReview(input: {
     agent: "reviewer",
     engine: {
       name: input.resolved.engine,
-      runner: input.resolved.engine === "opencode" ? "run" : "exec",
+      runner: runnerName(input.resolved.engine),
       model: input.resolved.model,
       effort: input.resolved.effort,
       agent: input.resolved.engine === "opencode" ? "reviewer" : null,

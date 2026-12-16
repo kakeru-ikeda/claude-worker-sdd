@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { assetPath, userConfigPath as defaultUserConfigPath } from "./paths.js";
 import { readYaml, writeYaml } from "./fsutil.js";
+import { parseEnabledEngines, parseEngine } from "./engines.js";
 import type { AgentName, EngineName } from "./types.js";
 
 export interface AgentModelConfig {
@@ -126,9 +127,6 @@ export function setPath(object: Record<string, unknown>, path: string, value: un
   current[parts[parts.length - 1]] = value;
 }
 
-function isEngineName(value: unknown): value is EngineName {
-  return value === "codex" || value === "opencode" || value === "gemini";
-}
 
 function choose<T>(
   candidates: Array<{ value: T | null | undefined; source: string }>,
@@ -154,24 +152,38 @@ export async function resolveEffective(input: {
   const projectAgent = project.agents?.[input.agent];
   const userAgent = user.agents?.[input.agent];
 
+  // With no per-agent engine configured, fall back to the first enabled
+  // adapter so an antigravity-only setup never resolves to codex.
+  const enabledFallback =
+    parseEnabledEngines(project.adapters?.enabled)?.[0] ??
+    parseEnabledEngines(user.adapters?.enabled)?.[0];
   const engine = choose<EngineName>(
     [
       { value: input.cli?.engine, source: "cli" },
       { value: input.task?.engine, source: "task" },
       { value: input.attempt?.engine, source: "attempt" },
-      { value: isEngineName(projectAgent?.engine) ? projectAgent.engine : undefined, source: "project" },
-      { value: isEngineName(userAgent?.engine) ? userAgent.engine : undefined, source: "user" },
+      { value: parseEngine(projectAgent?.engine), source: "project" },
+      { value: parseEngine(userAgent?.engine), source: "user" },
+      { value: enabledFallback, source: "enabled" },
     ],
     "codex",
   );
 
+  // A model/effort stored beside a different engine must not leak into this
+  // dispatch (e.g. a configured GPT model riding along on --engine
+  // antigravity). Layers without an engine apply to whichever engine won.
+  const forEngine = <T,>(layerEngine: unknown, value: T | null | undefined): T | undefined => {
+    const parsed = parseEngine(layerEngine);
+    return parsed === undefined || parsed === engine.value ? value ?? undefined : undefined;
+  };
+
   const model = choose<string | null>(
     [
       { value: input.cli?.model, source: "cli" },
-      { value: input.task?.model, source: "task" },
-      { value: input.attempt?.model, source: "attempt" },
-      { value: projectAgent?.model, source: "project" },
-      { value: userAgent?.model, source: "user" },
+      { value: forEngine(input.task?.engine, input.task?.model), source: "task" },
+      { value: forEngine(input.attempt?.engine, input.attempt?.model), source: "attempt" },
+      { value: forEngine(projectAgent?.engine, projectAgent?.model), source: "project" },
+      { value: forEngine(userAgent?.engine, userAgent?.model), source: "user" },
       { value: shipped.default_model?.[engine.value], source: "shipped" },
     ],
     null,
@@ -179,9 +191,9 @@ export async function resolveEffective(input: {
 
   const effort = choose<string | null>(
     [
-      { value: input.task?.effort, source: "task" },
-      { value: projectAgent?.effort, source: "project" },
-      { value: userAgent?.effort, source: "user" },
+      { value: forEngine(input.task?.engine, input.task?.effort), source: "task" },
+      { value: forEngine(projectAgent?.engine, projectAgent?.effort), source: "project" },
+      { value: forEngine(userAgent?.engine, userAgent?.effort), source: "user" },
       { value: shipped.default_effort?.[engine.value], source: "shipped" },
     ],
     null,
@@ -190,7 +202,7 @@ export async function resolveEffective(input: {
   return {
     engine: engine.value,
     model: model.value,
-    effort: engine.value === "codex" ? effort.value : null,
+    effort: engine.value === "opencode" ? null : effort.value,
     source: {
       engine: engine.source,
       model: model.source,

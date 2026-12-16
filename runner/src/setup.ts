@@ -17,6 +17,7 @@ import { claudeUserDir } from "./paths.js";
 import { getModelCatalog } from "./models.js";
 import { captureCommand, resolveExecutable } from "./shell.js";
 import { t, type Lang, type MessageKey } from "./i18n.js";
+import { ENGINE_NAMES, engineExecutable, parseEnabledEngines, parseEngine } from "./engines.js";
 
 const AGENTS: readonly AgentName[] = [
   "executor",
@@ -27,13 +28,37 @@ const AGENTS: readonly AgentName[] = [
   "thinker",
 ];
 
-const DEFAULTS: Record<AgentName, { model: string; effort: string }> = {
-  executor: { model: "gpt-5.6-luna", effort: "xhigh" },
-  explorer: { model: "gpt-5.6-luna", effort: "xhigh" },
-  operator: { model: "gpt-5.6-luna", effort: "xhigh" },
-  "test-writer": { model: "gpt-5.6-luna", effort: "xhigh" },
-  reviewer: { model: "gpt-5.6-sol", effort: "medium" },
-  thinker: { model: "gpt-5.6-sol", effort: "medium" },
+const DEFAULTS: Record<EngineName, Record<AgentName, { model: string; effort: string | null }>> = {
+  codex: {
+    executor: { model: "gpt-5.6-luna", effort: "xhigh" },
+    explorer: { model: "gpt-5.6-luna", effort: "xhigh" },
+    operator: { model: "gpt-5.6-luna", effort: "xhigh" },
+    "test-writer": { model: "gpt-5.6-luna", effort: "xhigh" },
+    reviewer: { model: "gpt-5.6-sol", effort: "medium" },
+    thinker: { model: "gpt-5.6-sol", effort: "medium" },
+  },
+  antigravity: {
+    executor: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    explorer: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    operator: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    "test-writer": { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    reviewer: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+    thinker: { model: "gemini-4-hydrogen-medium", effort: "medium" },
+  },
+  opencode: {
+    executor: { model: "opencode/big-pickle", effort: null },
+    explorer: { model: "opencode/big-pickle", effort: null },
+    operator: { model: "opencode/big-pickle", effort: null },
+    "test-writer": { model: "opencode/big-pickle", effort: null },
+    reviewer: { model: "opencode/big-pickle", effort: null },
+    thinker: { model: "opencode/big-pickle", effort: null },
+  },
+};
+
+const PRIORITIZED_MODELS: Record<EngineName, string[]> = {
+  codex: ["gpt-5.6-luna", "gpt-5.6-sol"],
+  antigravity: ["gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-neon-medium"],
+  opencode: [],
 };
 
 const AGENT_DESCRIPTION_KEYS: Record<AgentName, MessageKey> = {
@@ -45,7 +70,11 @@ const AGENT_DESCRIPTION_KEYS: Record<AgentName, MessageKey> = {
   thinker: "agent_desc_thinker",
 };
 
-const EFFORTS = ["minimal", "low", "medium", "high", "xhigh"] as const;
+const EFFORTS: Record<EngineName, readonly string[]> = {
+  codex: ["minimal", "low", "medium", "high", "xhigh"],
+  antigravity: ["low", "medium", "high", "xhigh", "max"],
+  opencode: [],
+};
 
 const PLANNER_MODELS = ["opus", "fable", "sonnet", "haiku"];
 
@@ -60,19 +89,17 @@ type PromptChoice<T> = {
 };
 
 function configuredAdapters(config: SddConfig): EngineName[] {
-  const configured = config.adapters?.enabled;
-  const enabled = Array.isArray(configured)
-    ? configured.filter((value): value is EngineName =>
-        value === "codex" || value === "opencode" || value === "gemini",
-      )
-    : [];
-
-  return [...new Set(enabled)];
+  return parseEnabledEngines(config.adapters?.enabled) ?? [];
 }
 
-function modelChoices(models: string[], current: string, lang: Lang): PromptChoice<string>[] {
-  const prioritized = ["gpt-5.6-luna", "gpt-5.6-sol", ...models];
-  const unique = [...new Set(prioritized.filter((model) => model.trim().length > 0))];
+function modelChoices(
+  models: string[],
+  current: string,
+  lang: Lang,
+  prioritized: string[] = [],
+): PromptChoice<string>[] {
+  const ordered = [current, ...prioritized.filter((model) => models.includes(model)), ...models];
+  const unique = [...new Set(ordered.filter((model) => model.trim().length > 0))];
   if (current && !unique.includes(current)) {
     unique.push(current);
   }
@@ -87,9 +114,9 @@ function modelChoices(models: string[], current: string, lang: Lang): PromptChoi
   ];
 }
 
-function effortChoices(current: string, lang: Lang): PromptChoice<string>[] {
-  const values = [...EFFORTS];
-  if (current && !values.includes(current as (typeof EFFORTS)[number])) {
+function effortChoices(engine: EngineName, current: string, lang: Lang): PromptChoice<string>[] {
+  const values = [...EFFORTS[engine]];
+  if (current && !values.includes(current)) {
     return [
       ...values.map((effort) => ({ name: effort, value: effort })),
       { name: current, value: current, description: t(lang, "setup_currently_configured") },
@@ -105,26 +132,62 @@ function effortChoices(current: string, lang: Lang): PromptChoice<string>[] {
 export function saveAgentSelection(
   config: SddConfig,
   agent: AgentName,
+  engine: EngineName,
   model: string,
-  effort: string,
+  effort: string | null,
 ): void {
   config.agents ??= {};
-  config.agents[agent] = { ...config.agents[agent], model, effort };
+  config.agents[agent] = { ...config.agents[agent], engine, model };
+  if (effort) config.agents[agent].effort = effort;
+  else delete config.agents[agent].effort;
 }
 
-async function configureAgents(config: SddConfig, models: string[], lang: Lang): Promise<void> {
+async function configureAgents(
+  config: SddConfig,
+  enabled: EngineName[],
+  lang: Lang,
+): Promise<void> {
   config.agents ??= {};
+  const catalogs = new Map<EngineName, string[]>();
+  const catalogFor = async (engine: EngineName): Promise<string[]> => {
+    const cached = catalogs.get(engine);
+    if (cached) return cached;
+    const catalog = await getModelCatalog(engine);
+    console.log(t(lang, "setup_model_catalog", {
+      source: `${engine}/${catalog.source}`,
+      count: catalog.models.length,
+    }));
+    catalogs.set(engine, catalog.models);
+    return catalog.models;
+  };
 
   for (const agent of AGENTS) {
     const existing = config.agents[agent] ?? {};
-    const defaults = DEFAULTS[agent];
-    const currentModel = existing.model ?? defaults.model;
+    const existingEngine = parseEngine(existing.engine);
+    const defaultEngine = existingEngine && enabled.includes(existingEngine)
+      ? existingEngine
+      : enabled[0];
+    const engine = enabled.length === 1
+      ? enabled[0]
+      : await select<EngineName>({
+          message: t(lang, "setup_engine_prompt", {
+            agent,
+            description: t(lang, AGENT_DESCRIPTION_KEYS[agent]),
+          }),
+          choices: enabled.map((value) => ({ name: value, value })),
+          default: defaultEngine,
+        });
+    const defaults = DEFAULTS[engine][agent];
+    const models = await catalogFor(engine);
+    const currentModel = existingEngine === engine && existing.model
+      ? existing.model
+      : defaults.model;
     const selectedModel = await select({
       message: t(lang, "setup_model_select", {
         agent,
         description: t(lang, AGENT_DESCRIPTION_KEYS[agent]),
       }),
-      choices: modelChoices(models, currentModel, lang),
+      choices: modelChoices(models, currentModel, lang, PRIORITIZED_MODELS[engine]),
       default: currentModel,
     });
     const model = selectedModel === CUSTOM_MODEL
@@ -135,14 +198,19 @@ async function configureAgents(config: SddConfig, models: string[], lang: Lang):
           validate: (value) => value.trim().length > 0 || t(lang, "setup_custom_model_required"),
         })
       : selectedModel;
-    const currentEffort = existing.effort ?? defaults.effort;
-    const effort = await select({
-      message: t(lang, "setup_effort_prompt", { agent }),
-      choices: effortChoices(currentEffort, lang),
-      default: currentEffort,
-    });
+    let effort: string | null = null;
+    if (EFFORTS[engine].length > 0) {
+      const currentEffort = existingEngine === engine && existing.effort
+        ? existing.effort
+        : defaults.effort ?? EFFORTS[engine][0];
+      effort = await select({
+        message: t(lang, "setup_effort_prompt", { agent }),
+        choices: effortChoices(engine, currentEffort, lang),
+        default: currentEffort,
+      });
+    }
 
-    saveAgentSelection(config, agent, model, effort);
+    saveAgentSelection(config, agent, engine, model, effort);
   }
 }
 
@@ -217,36 +285,20 @@ async function configureClaudeAssets(config: SddConfig, lang: Lang): Promise<voi
   }
 }
 
-async function configureAdapters(config: SddConfig, lang: Lang): Promise<void> {
+async function configureAdapters(config: SddConfig, lang: Lang): Promise<EngineName[]> {
   const configured = configuredAdapters(config);
   const enabled = await checkbox<EngineName>({
     message: t(lang, "setup_adapter_prompt"),
     required: true,
-    choices: [
-      {
-        name: "codex",
-        value: "codex",
-        checked: configured.length === 0 || configured.includes("codex"),
-        disabled: t(lang, "setup_adapter_required"),
-      },
-      {
-        name: "opencode",
-        value: "opencode",
-        checked: configured.includes("opencode"),
-      },
-      {
-        name: `gemini (${t(lang, "setup_adapter_future")})`,
-        value: "gemini",
-        checked: false,
-        disabled: t(lang, "setup_adapter_future"),
-      },
-    ],
+    choices: ENGINE_NAMES.map((engine) => ({
+      name: engine,
+      value: engine,
+      checked: configured.length === 0 ? engine === "codex" : configured.includes(engine),
+    })),
   });
 
-  config.adapters = {
-    ...(config.adapters ?? {}),
-    enabled: ["codex", ...enabled.filter((engine) => engine !== "codex")],
-  };
+  config.adapters = { ...(config.adapters ?? {}), enabled };
+  return enabled;
 }
 
 function printNonInteractiveMessage(lang: Lang): void {
@@ -260,32 +312,42 @@ export async function runSetup(workspace: string, lang: Lang = "en"): Promise<nu
   }
 
   const config = await loadUserConfig();
-  await configureAdapters(config, lang);
-
-  const catalog = await getModelCatalog("codex");
-  console.log(t(lang, "setup_model_catalog", { source: catalog.source, count: catalog.models.length }));
-  await configureAgents(config, catalog.models, lang);
+  const enabled = await configureAdapters(config, lang);
+  await configureAgents(config, enabled, lang);
 
   await configureClaudeAssets(config, lang);
 
-  // Persist the choices before checking the executable so a failed setup can
+  // Persist the choices before checking the executables so a failed setup can
   // be resumed with the values just entered. A failed check must not leave a
   // stale Ready marker from a previous setup run.
   delete config.ready;
   await saveUserConfig(config);
 
-  const codex = await captureCommand(resolveExecutable("codex"), ["--version"], {
-    cwd: workspace,
-  });
-  if (codex.code !== 0) {
-    console.error(t(lang, "setup_codex_failure"));
+  const usedEngines = [...new Set(
+    AGENTS.map((agent) => parseEngine(config.agents?.[agent]?.engine)).filter(
+      (engine): engine is EngineName => engine !== undefined,
+    ),
+  )];
+  const checks = await Promise.all(usedEngines.map(async (engine) => ({
+    engine,
+    result: await captureCommand(resolveExecutable(engineExecutable(engine)), ["--version"], {
+      cwd: workspace,
+    }),
+  })));
+  const missing = checks.filter(({ result }) => result.code !== 0);
+  if (missing.length > 0) {
+    console.error(t(lang, "setup_engine_failure", {
+      engines: missing.map(({ engine }) => engine).join(", "),
+    }));
     return 1;
   }
 
-  config.ready = { engine: "codex", checked_at: new Date().toISOString() };
+  const readyCheck = checks[0];
+  config.ready = { engine: readyCheck.engine, checked_at: new Date().toISOString() };
   await saveUserConfig(config);
   console.log(t(lang, "setup_ready", {
-    version: codex.stdout.trim().split(/\r?\n/)[0] || t(lang, "setup_available"),
+    engine: readyCheck.engine,
+    version: readyCheck.result.stdout.trim().split(/\r?\n/)[0] || t(lang, "setup_available"),
   }));
   return 0;
 }

@@ -44,7 +44,7 @@ bookkeeping the runner already does, stop.
   language-agnostic. It converts diff-review judgment into mechanics.
 - **Ready gate**: `run`, `next`, `one-shot`, `retry`, and `review` require a
   non-null `ready: { engine, checked_at }` entry in the user config. `setup` writes
-  it after the interactive Codex check; `doctor` rewrites it after all required
+  it after the interactive engine checks; `doctor` rewrites it after all required
   checks pass. `status`, `config`, `models`, `guide`, and `doctor` remain available
   while setup is incomplete.
 - **Effective dispatch values**: engine/model/effort resolve as
@@ -105,7 +105,8 @@ sdd-worker one-shot "map the auth-related files and list entry points" --agent e
 
 Run `sdd-worker setup` from an interactive terminal after installation. It configures
 enabled adapters and each agent's model/effort, optionally installs the Claude Code
-skills, Node hooks, planner, and managed `CLAUDE.md` section, then checks Codex and
+skills, Node hooks, planner, and managed `CLAUDE.md` section, then checks the
+configured engine CLIs and
 writes the user Ready marker. If it is run without a TTY it exits 1; use
 `config set` followed by `doctor` for CI or other non-interactive environments.
 
@@ -219,8 +220,11 @@ Priority: `CLI override > task.yaml > progress.yaml attempt record > project def
   `sdd-worker set TASK-N engine|model <value>`).
 - Escalate model, not engine, on capability failures; switch engine on tooling/CLI
   failures.
-- `gemini` is a stub: dispatching it always fails (useful only for dry-testing the
-  runner).
+- `antigravity` runs `agy -p` headlessly in its terminal sandbox. Exit 0 alone
+  is not trusted: the runner fails the attempt when the stream's terminal
+  status is not `SUCCESS` or `denied_actions` is non-empty (soft-denied tools).
+  Usage and conversation id land in `status.yaml` under `engine_metadata`.
+  The legacy name `gemini` is an alias. `--net` drops the terminal sandbox.
 
 ## 8. Plan quality and design delegation
 
